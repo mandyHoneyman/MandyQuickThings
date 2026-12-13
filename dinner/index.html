@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dinner with the dead</title>
+<meta name="claude:search" content="A voice game prototype where famous people from history sit at one dinner table and talk to each other out loud. You pick three guests and a topic, listen to them argue, and type or speak to join in. It looks like a candlelit round table seen from above, with a running transcript.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#3a0d18;--cloth:#5a1424;--ink:#f6ece4;--soft:#d9bfc4;--line:#7a2a3a;--plate:#fbf7f2;--acc:#f3c851;--you:#8fd3c7}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,7vw,52px)}
+h2{font-size:28px;margin-bottom:8px}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 120px}
+header p{color:var(--soft);margin:6px 0 0}
+button,input,select,textarea{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:var(--cloth);color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);color:#2a0a12;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#2a0912;color:var(--ink);width:100%}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:16px;color:var(--ink)}.chk input{width:22px;min-height:22px}
+label{display:block;font-size:14px;color:var(--soft);margin-bottom:4px}
+.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:12px 0}
+.seat{background:var(--cloth);border-radius:14px;padding:14px;display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.row>*{flex:1 1 200px}
+.row>button{flex:0 0 auto}
+details{margin-top:14px;background:#2a0912;border-radius:12px;padding:10px 14px}
+summary{cursor:pointer;min-height:32px;color:var(--soft)}
+.note{font-size:14px;color:var(--soft)}
+#table{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:20px}
+@media(min-width:820px){#table{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+svg{width:100%;height:auto;display:block}
+#log{background:var(--cloth);border-radius:14px;padding:14px;max-height:62vh;overflow:auto;display:grid;gap:10px;align-content:start}
+.ln b{color:var(--acc);font-weight:600}
+.ln.you b{color:var(--you)}
+.ln.sys{color:var(--soft);font-style:italic;font-size:14px}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#240810;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#bar .in{max-width:1000px;margin:0 auto;display:flex;gap:8px;align-items:center}
+#say{flex:1}
+#status{font-size:14px;color:var(--soft);max-width:1000px;margin:0 auto 6px}
+.hide{display:none!important}
+@media(prefers-reduced-motion:no-preference){.flame{animation:fl 1.6s ease-in-out infinite alternate}}
+@keyframes fl{from{transform:scaleY(1)}to{transform:scaleY(1.15)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Dinner with the dead</h1>
+<p>Seat three guests from history, give them something to argue about, and listen. Speak up whenever you like.</p>
+</header>
+
+<section id="setup">
+<div class="row" style="margin-top:18px">
+<div><label for="theme">Who's coming?</label>
+<select id="theme">
+<option value="any">Anyone at all</option>
+<option value="mix">A mix of arts and politics</option>
+<option value="com">Comedians</option>
+<option value="sci">Scientists and thinkers</option>
+<option value="arts">Artists, writers and musicians</option>
+<option value="pol">Leaders and politicians</option>
+</select></div>
+<div style="flex:0 1 auto"><label class="chk"><input type="checkbox" id="women"> All women</label></div>
+<button class="main" id="shuffle">Pick guests for me</button>
+</div>
+<div class="seats" id="seats"></div>
+<div class="row">
+<div><label for="topic">Tonight's topic</label><input id="topic" value="Is ambition a virtue or a vice?"></div>
+<div><label for="engine">Voices</label>
+<select id="engine">
+<option value="device">Phone voices with accents</option>
+<option value="claude">Claude voices (no accents)</option>
+<option value="gemini">Gemini AI voices with accents (needs free key)</option>
+<option value="none">Text only</option>
+</select></div>
+</div>
+<details id="gem">
+<summary>Gemini settings (for the free Google key)</summary>
+<p class="note">Get a free key at aistudio.google.com (no card needed). It stays in this browser only. Gemini only works when this page is opened as a file or on its own website, not inside the Claude app.</p>
+<div class="row">
+<div><label for="key">Gemini API key</label><input id="key" type="password" autocomplete="off"></div>
+<div><label for="tmodel">Conversation model</label><input id="tmodel" value="gemini-flash-latest"></div>
+<div><label for="vmodel">Voice model</label><input id="vmodel" value="gemini-3.8-flash-tts"></div>
+</div>
+</details>
+<p class="row" style="margin-top:16px"><button id="test">Test the voices</button><button class="main" id="go">Serve the main course</button></p>
+<p class="note" id="testNote" aria-live="polite"></p>
+<p class="note" id="brainNote"></p>
+</section>
+
+<section id="table" class="hide">
+<div><svg id="tsvg" viewBox="0 0 400 400" role="img" aria-label="The dinner table"></svg>
+<p class="row"><button id="pause">Pause</button><button id="more">Keep talking</button><button id="reset">New table</button></p></div>
+<div id="log" aria-live="polite"></div>
+</section>
+</main>
+
+<div id="bar" class="hide">
+<div id="status"></div>
+<div class="in">
+<button id="mic" aria-label="Speak to the table" class="hide">🎙</button>
+<input id="say" placeholder="Say something to the table…" aria-label="Your words">
+<button id="send" class="main">Send</button>
+</div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ACCENTS=[
+ ['English (England)','en-GB'],['Welsh','en-GB'],['Mexican','es-MX'],['South African','en-ZA'],['Serbian','sr-RS'],['Irish','en-IE'],['Scottish','en-GB'],['American','en-US'],['French','fr-FR'],['German','de-DE'],['Austrian','de-AT'],['Italian','it-IT'],['Spanish','es-ES'],['Polish','pl-PL'],['Russian','ru-RU'],['Dutch','nl-NL'],['Greek','el-GR'],['Indian','en-IN'],['Chinese (Mandarin)','zh-CN'],['Japanese','ja-JP'],['Australian','en-AU']];
+const POOL=`Oscar Wilde|Irish|m|arts com
+Frida Kahlo|Mexican|f|arts
+Virginia Woolf|English (England)|f|arts
+William Shakespeare|English (England)|m|arts
+Jane Austen|English (England)|f|arts
+Vincent van Gogh|Dutch|m|arts
+Maya Angelou|American|f|arts
+Ernest Hemingway|American|m|arts
+Wolfgang Amadeus Mozart|Austrian|m|arts
+Billie Holiday|American|f|arts
+Edith Piaf|French|f|arts
+Leonardo da Vinci|Italian|m|arts sci
+Agatha Christie|English (England)|f|arts
+Freddie Mercury|English (England)|m|arts
+Nina Simone|American|f|arts
+Napoleon Bonaparte|French|m|pol
+Winston Churchill|English (England)|m|pol
+Abraham Lincoln|American|m|pol
+Cleopatra|Greek|f|pol
+Queen Elizabeth I|English (England)|f|pol
+Catherine the Great|Russian|f|pol
+Nelson Mandela|South African|m|pol
+Mahatma Gandhi|Indian|m|pol
+Eleanor Roosevelt|American|f|pol
+Margaret Thatcher|English (England)|f|pol
+Emmeline Pankhurst|English (England)|f|pol
+Martin Luther King Jr.|American|m|pol
+Golda Meir|American|f|pol
+Indira Gandhi|Indian|f|pol
+Rosa Parks|American|f|pol
+Groucho Marx|American|m|com
+Joan Rivers|American|f|com
+Robin Williams|American|m|com
+Charlie Chaplin|English (England)|m|com
+Lucille Ball|American|f|com
+Spike Milligan|Irish|m|com
+Victoria Wood|English (England)|f|com
+Tommy Cooper|Welsh|m|com
+Richard Pryor|American|m|com
+Phyllis Diller|American|f|com
+Mae West|American|f|com
+Dorothy Parker|American|f|com arts
+Eric Morecambe|English (England)|m|com
+Gilda Radner|American|f|com
+Peter Sellers|English (England)|m|com
+Marie Curie|Polish|f|sci
+Albert Einstein|German|m|sci
+Ada Lovelace|English (England)|f|sci
+Charles Darwin|English (England)|m|sci
+Rosalind Franklin|English (England)|f|sci
+Isaac Newton|English (England)|m|sci
+Nikola Tesla|Serbian|m|sci
+Galileo Galilei|Italian|m|sci
+Hypatia of Alexandria|Greek|f|sci
+Simone de Beauvoir|French|f|sci arts`.split('\n').map(l=>{const[name,accent,sex,t]=l.split('|');return{name,accent,sex,tags:t.split(' ')}});
+const TOPICS={
+ any:['Is ambition a virtue or a vice?','What would you change about your own life?','Who is the most overrated person in history?','Is it better to be loved or feared?','What does the modern world get wrong?'],
+ mix:['Should artists stay out of politics?','Does art change the world, or only power does?','Who deserves to be remembered: the makers or the rulers?'],
+ com:['What is the funniest thing about being dead?','Is there anything you should never joke about?','Who had the worst heckler?'],
+ sci:['Which discovery should never have been made?','Is genius born or made?','What question do you wish you had answered?'],
+ arts:['Does great art need suffering?','Who was the critic you most wanted to punch?','What makes a work last for centuries?'],
+ pol:['Is it better to be loved or feared?','What was your biggest mistake in power?','Can a good person be a great leader?']};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffled=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+function pickGuests(){
+ const th=$('#theme').value,w=$('#women').checked;
+ let pool=POOL.filter(g=>!w||g.sex==='f');
+ let out;
+ if(th==='mix'){
+  const a=shuffled(pool.filter(g=>g.tags.includes('arts'))),p=shuffled(pool.filter(g=>g.tags.includes('pol')));
+  out=Math.random()<.5?[a[0],a[1],p[0]]:[a[0],p[0],p[1]];
+ }else out=shuffled(th==='any'?pool:pool.filter(g=>g.tags.includes(th))).slice(0,3);
+ out=shuffled(out.filter((g,i)=>g&&out.indexOf(g)===i));
+ guests=out.map(g=>({name:g.name,accent:g.accent,sex:g.sex}));
+ $('#topic').value=pick(TOPICS[th]);
+ drawSeats();
+}
+const CVOICES={m:['buttery','rounded'],f:['glassy','airy']};
+const MALE=/\b(male|man|thomas|daniel|alex|fred|aaron|arthur|gordon|rishi|martin|luca|jorge|diego|juan|yuri|xander|reed|rocko|eddy|grandpa|ralph|albert|bruce|junior|lee|oliver|george|ryan|guy|eric|james|nathan|maged|tarik|tom|aidan|henri|klaus|markus|carlos|enrique|hans|pierre|paul|vincent|sebastian|antoine|nicolas|ivan|pavel|dmitri|kenji|otoya|hattori|ravi|hemant|neel|prabhat|davis|tony|steffan|liam|connor|william|brian|david|mark|jacques|emil|stefan|giorgio|cosimo|diego|krzysztof|lukas|mikhail)\b/i;
+const FEMALE=/\b(female|woman|samantha|karen|moira|tessa|am[eé]lie|audrey|marie|anna|alice|alva|zosia|milena|ellen|kyoko|tingting|ting-ting|veena|lekha|melina|paulina|monica|m[oó]nica|victoria|kate|serena|fiona|catherine|sara|nora|joana|luciana|ioana|laura|mariska|yelda|zuzana|damayanti|sinji|mei-jia|carmit|yuna|sandy|shelley|flo|grandma|allison|ava|susan|zira|hazel|heera|helena|hortense|julie|katja|elsa|paola|sabina|irina|ekaterina|lucia|helena|emma|amy|olivia|sonia|libby|maisie|natasha|clara|denise|elvira|isabella|elena|esperanza|dalia|salome|aria|jenny|michelle|nancy|sabrina|zoe|kathy|vicki|princess|lili|li-mu|yaoyao|huihui|nanami|haruka|ayumi|sayaka|neerja|swara|kalpana|heami|dariya|svetlana|agnieszka|ewa|maja|colette|celine|brigitte|vivienne|eloise|denise|yvette)\b/i;
+function voiceSex(v){const n=v.name;if(MALE.test(n))return 'm';if(FEMALE.test(n))return 'f';return ''}
+const GVOICES={m:['Charon','Fenrir','Orus','Iapetus'],f:['Kore','Leda','Aoede','Despina']};
+let guests=[
+ {name:'Oscar Wilde',accent:'Irish',sex:'m'},
+ {name:'Marie Curie',accent:'Polish',sex:'f'},
+ {name:'Napoleon Bonaparte',accent:'French',sex:'m'}];
+const MAXTURNS=12;
+let st={log:[],turn:0,running:false,paused:false,pending:null,heard:[],prefetch:null};
+let sample=null,tts=null,dict=null;
+
+function store(k,v){try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v}
+$('#key').value=store('dd_key')||'';
+const savedEngine=store('dd_engine2');if(savedEngine)$('#engine').value=savedEngine;
+$('#key').onchange=e=>{store('dd_key',e.target.value.trim());showVoices()};
+$('#engine').onchange=e=>{store('dd_engine2',e.target.value);showVoices();$('#gem').open=e.target.value==='gemini'};
+
+function drawSeats(){
+ $('#seats').innerHTML=guests.map((g,i)=>`<div class="seat">
+  <div><label for="n${i}">Guest ${i+1}</label><input id="n${i}" value="${esc(g.name)}"></div>
+  <div class="row"><div><label for="a${i}">Accent</label><select id="a${i}">${ACCENTS.map(a=>`<option${a[0]===g.accent?' selected':''}>${a[0]}</option>`).join('')}</select></div>
+  <div><label for="s${i}">Voice</label><select id="s${i}"><option value="m"${g.sex==='m'?' selected':''}>Man</option><option value="f"${g.sex==='f'?' selected':''}>Woman</option></select></div></div><p class="note" id="vl${i}" style="margin:0"></p></div>`).join('');
+ guests.forEach((g,i)=>{
+  $('#n'+i).oninput=e=>g.name=e.target.value;
+  $('#a'+i).onchange=e=>{g.accent=e.target.value;showVoices()};
+  $('#s'+i).onchange=e=>{g.sex=e.target.value;showVoices()};});
+ setTimeout(showVoices,0);
+}
+drawSeats();
+$('#shuffle').onclick=pickGuests;
+
+function drawTable(speaking){
+ const pos=[[200,62],[338,262],[62,262]],you=[200,350];
+ const seat=(x,y,label,on,col)=>`<g><circle cx="${x}" cy="${y}" r="40" fill="${on?'#f3c851':'#fbf7f2'}" stroke="${col}" stroke-width="${on?6:2}"/>
+  <text x="${x}" y="${y+5}" text-anchor="middle" font-family="Inter,sans-serif" font-size="13" font-weight="600" fill="#2a0a12">${esc(label)}</text></g>`;
+ const short=n=>{const p=n.trim().split(/\s+/);return p.length>1?p[p.length-1]:p[0]};
+ $('#tsvg').innerHTML=`<ellipse cx="200" cy="205" rx="150" ry="140" fill="#5a1424" stroke="#7a2a3a" stroke-width="3"/>
+  <ellipse cx="200" cy="205" rx="118" ry="108" fill="none" stroke="#7a2a3a" stroke-dasharray="4 6"/>
+  <rect x="194" y="190" width="12" height="34" rx="3" fill="#fbf7f2"/>
+  <path class="flame" style="transform-origin:200px 190px" d="M200 168c6 9 7 15 0 22c-7-7-6-13 0-22z" fill="#f3c851"/>
+  ${guests.map((g,i)=>seat(pos[i][0],pos[i][1],short(g.name),speaking===i,'#f3c851')).join('')}
+  ${seat(you[0],you[1],'You',speaking==='you','#8fd3c7')}`;
+}
+
+function addLine(who,text,cls){
+ st.log.push({who,text});
+ const d=document.createElement('div');d.className='ln '+(cls||'');
+ if(cls==='sys')d.textContent=text;else{const b=document.createElement('b');b.textContent=who+': ';d.append(b,document.createTextNode(text))}
+ $('#log').append(d);$('#log').scrollTop=1e9;
+}
+const status=t=>$('#status').textContent=t||'';
+
+/* ---------- brains ---------- */
+function plan(){
+ const last=[...st.log].reverse().find(l=>l.who&&l.who!=='You');
+ const lastI=last?guests.findIndex(g=>g.name===last.who):-1;
+ const others=guests.map((g,k)=>k).filter(k=>k!==lastI);
+ const r=Math.random();
+ return {lastI,next:others[Math.floor(Math.random()*others.length)],interrupt:st.turn>0&&r<.35,short:r>=.35&&r<.55};
+}
+function prompt(){
+ const pl=plan();st.plan=pl;
+ const lastName=pl.lastI>=0?guests[pl.lastI].name:'';
+ const recent=st.log.slice(-24).map(l=>`${l.who}: ${l.text}`).join('\n')||'(nobody has spoken yet)';
+ const lastIsYou=st.log.length&&st.log[st.log.length-1].who==='You';
+ const left=MAXTURNS-st.turn;
+ return `You are directing an improvised dinner party between famous people from history, all speaking English at one table. The human host ("You") can interrupt at any time.
+Guests: ${guests.map(g=>`${g.name} (${g.accent} accent)`).join('; ')}.
+Course: main course. Topic for the table: "${$('#topic').value}".
+Conversation so far:
+${recent}
+
+Write the NEXT single line of dialogue.
+Rules:
+- This is a real, messy dinner table, not a panel with turns. Do NOT go round the table in order.${lastIsYou?'\n- The host just spoke: the guest the host addressed (or the one with the strongest reaction) answers the host directly.':`
+- ${lastName?lastName+' must not speak this time. ':''}Suggested next speaker: ${guests[pl.next].name}, unless someone else was just asked a question directly or has far more reason to jump in.`}${pl.interrupt&&!lastIsYou?`
+- This line is an INTERRUPTION: the speaker cuts ${lastName||'the last speaker'} off mid-thought, so start abruptly (e.g. "Oh, nonsense", "Forgive me, but", "Wait, wait"), and react to what they were saying.`:''}${pl.short&&!lastIsYou?'\n- Make this a very short reaction: a quip, a scoff or a one-line jab of under 12 words.':''}
+- Stay true to each person's era, personality, known views and way of speaking. Guests may address each other by name, disagree, tease, interrupt and react to what was just said. Avoid speeches.
+- 1 to 3 sentences, under 60 words, spoken words only: no stage directions, no quotation marks, no name prefix.
+- Guests can be blunt and of their time, but never hateful or slur-filled.
+- If an opening is needed, the first speaker greets the table and opens the topic.${left<=2?'\n- The course is nearly over: start wrapping up with a toast or a parting shot.':''}
+Answer with JSON only: {"speaker":"<exact guest name>","line":"<what they say>","mood":"<2-4 words on how it is said>","interrupts":<true if this line cuts the previous speaker off>}`;
+}
+function parse(t){
+ const m=String(t).match(/\{[\s\S]*\}/);if(!m)throw new Error('No reply');
+ const o=JSON.parse(m[0]);
+ let i=guests.findIndex(g=>g.name.trim().toLowerCase()===String(o.speaker).trim().toLowerCase());
+ if(i<0)i=guests.findIndex(g=>String(o.speaker).toLowerCase().includes(g.name.split(' ').pop().toLowerCase()));
+ if(i<0)i=st.turn%guests.length;
+ return {i,line:String(o.line||'').replace(/^["“]|["”]$/g,'').trim(),mood:String(o.mood||''),interrupts:!!o.interrupts||!!(st.plan&&st.plan.interrupt)};
+}
+async function think(){
+ const p=prompt();
+ if(sample){const r=await sample(p,{cache:false});return parse(r.text)}
+ const key=$('#key').value.trim();
+ if(!key)throw new Error('Add a Gemini key in Gemini settings, or open this page in Claude.');
+ const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('#tmodel').value.trim())}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({contents:[{role:'user',parts:[{text:p}]}],generationConfig:{temperature:1,responseMimeType:'application/json'}})});
+ const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('Gemini error '+r.status));
+ return parse(j.candidates?.[0]?.content?.parts?.map(x=>x.text).join('')||'');
+}
+
+/* ---------- voices ---------- */
+let audio=null;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function localeOf(g){return (ACCENTS.find(a=>a[0]===g.accent)||[])[1]||'en-GB'}
+function deviceVoice(g){
+ if(!('speechSynthesis' in window))return null;
+ const vs=speechSynthesis.getVoices();if(!vs.length)return null;
+ const loc=localeOf(g).toLowerCase(),lang=loc.slice(0,2),norm=v=>v.lang.toLowerCase().replace('_','-');
+ const k=guests.filter((x,j)=>j<guests.indexOf(g)&&localeOf(x)===localeOf(g)&&x.sex===g.sex).length;
+ // accent first: exact locale, then same language but never American for a non-American guest
+ const tiers=[v=>norm(v)===loc];
+ if(lang==='en'&&loc!=='en-us')tiers.push(v=>norm(v)==='en-gb',v=>norm(v).startsWith('en-')&&norm(v)!=='en-us');
+ else tiers.push(v=>norm(v).startsWith(lang));
+ for(const t of tiers){
+  const p=vs.filter(t);if(!p.length)continue;
+  for(const want of [g.sex,''])  {const q=p.filter(v=>voiceSex(v)===want);if(q.length)return q[k%q.length]}
+  return p[k%p.length];
+ }
+ return null;
+}
+function voiceLabel(g){
+ const eng=$('#engine').value;
+ if(eng==='claude')return 'Claude voice, no accent';
+ if(eng==='gemini')return gkey()?'Finding a '+g.accent+' Gemini voice…':'Add your Gemini key to hear the '+g.accent+' voice';
+ if(eng==='none')return '';
+ const v=deviceVoice(g);
+ if(!v)return 'This device has no '+g.accent+' voice';
+ const sx=voiceSex(v);
+ return 'Phone voice: '+v.name.replace(/\s*\(.*\)$/,'')+' ('+v.lang+')'+(sx&&sx!==g.sex?', wrong sex, pitched':'');
+}
+function showVoices(){guests.forEach((g,i)=>{const el=$('#vl'+i);if(!el)return;el.textContent=voiceLabel(g);
+ if($('#engine').value==='gemini'&&gkey()&&!sample)findGVoice(g).then(v=>{if($('#vl'+i))$('#vl'+i).textContent=v.prebuilt?'No '+g.accent+' Gemini voice found ('+v.note+'), using '+v.name:'Gemini voice: '+v.name+(v.accent?' ('+v.accent+')':'')}).catch(()=>{})})}
+if('speechSynthesis' in window){speechSynthesis.onvoiceschanged=()=>showVoices()}
+function pcmToWav(b){const h=new ArrayBuffer(44),v=new DataView(h),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+b.length,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,b.length,true);
+ return new Blob([h,b],{type:'audio/wav'})}
+const GAPI='https://generativelanguage.googleapis.com/v1beta/';
+const LIBACCENT={'English (England)':'British','Scottish':'Scottish','Welsh':'Welsh','Irish':'Irish','American':'American','Australian':'Australian','Indian':'Indian','South African':'South African'};
+const gkey=()=>$('#key').value.trim();
+async function listVoices(q){
+ const u=new URL(GAPI+'voices');Object.entries({pageSize:100,...q}).forEach(([k,v])=>u.searchParams.append(k,v));
+ const r=await fetch(u,{headers:{'x-goog-api-key':gkey()}});const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(j.error?.message||('voice list error '+r.status));
+ return (j.voices||[]).map(v=>({id:v.id||v.name,name:v.displayName||v.display_name||v.id,lang:v.languageCode||v.language_code||'',accent:v.accent||'',gender:String(v.gender||'').toLowerCase(),desc:v.description||''}));
+}
+const gvCache={};
+async function findGVoice(g){
+ const loc=localeOf(g),gender=g.sex==='f'?'female':'male',acc=LIBACCENT[g.accent];
+ const k=guests.filter((x,j)=>j<guests.indexOf(g)&&x.accent===g.accent&&x.sex===g.sex).length;
+ const ck=g.accent+'|'+g.sex+'|'+k;
+ if(gvCache[ck])return gvCache[ck];
+ try{const c=JSON.parse(store('dd_gv_'+ck)||'null');if(c)return gvCache[ck]=c}catch(e){}
+ const sexOk=v=>!v.gender||v.gender===gender;
+ const tries=acc?[{accent:acc,gender},{search:acc,gender},{languageCode:loc,gender}]
+  :[{search:g.accent+' accent',gender},{accent:g.accent,gender},{languageCode:loc,gender}];
+ let found=null,lastErr=null;
+ for(const q of tries){
+  try{
+   let vs=(await listVoices(q)).filter(sexOk);
+   if(q.search)vs=vs.filter(v=>(v.accent+' '+v.desc+' '+v.name).toLowerCase().includes((acc||g.accent).toLowerCase()));
+   if(vs.length){found=vs[k%vs.length];break}
+  }catch(e){lastErr=e}
+ }
+ if(!found){const p=GVOICES[g.sex][(guests.indexOf(g))%4];found={id:p,name:p,prebuilt:true,note:lastErr?lastErr.message:'no '+g.accent+' voice in the library'}}
+ gvCache[ck]=found;if(!found.prebuilt)store('dd_gv_'+ck,JSON.stringify(found));
+ return found;
+}
+async function geminiAudio(g,line,mood){
+ const v=await findGVoice(g);
+ const model=encodeURIComponent($('#vmodel').value.trim());
+ const bodies=[
+  {voiceConfig:{voice:v.id},meta:true},
+  {voiceConfig:{voice:v.id},meta:false},
+  {voiceConfig:{prebuiltVoiceConfig:{voiceName:v.id}},meta:false}];
+ let err=null;
+ for(const b of bodies){
+  const part={text:line};if(b.meta&&mood)part.speechMetadata={style:mood};
+  const r=await fetch(`${GAPI}models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':gkey()},
+   body:JSON.stringify({contents:[{role:'user',parts:[part]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:b.voiceConfig,languageCode:/^en/.test(v.lang||'')?v.lang:undefined}}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){err=new Error(j.error?.message||('Voice error '+r.status));if(r.status===400)continue;throw err}
+  const p=j.candidates?.[0]?.content?.parts?.find(p=>p.inlineData);if(!p)throw new Error('No audio came back');
+  const bin=Uint8Array.from(atob(p.inlineData.data),c=>c.charCodeAt(0));
+  const isWav=bin[0]===82&&bin[1]===73&&bin[2]===70&&bin[3]===70;
+  return URL.createObjectURL(isWav?new Blob([bin],{type:'audio/wav'}):pcmToWav(bin));
+ }
+ throw err;
+}
+function playUrl(u){return new Promise((res,rej)=>{audio=new Audio(u);audio.onended=()=>res();audio.onerror=()=>rej(new Error('audio failed'));audio.play().catch(e=>rej(new Error('audio blocked: '+e.message)))})}
+let warned=false;
+let cutting=false;
+function stopVoices(){if(audio)audio.pause();try{tts&&tts.stop().catch(()=>{})}catch(e){}if('speechSynthesis' in window)speechSynthesis.cancel();if(audio&&audio.onended)audio.onended()}
+function warn(msg){status(msg);if(!warned){warned=true;addLine('',msg,'sys')}}
+function deviceSay(line,g,i){
+ return new Promise((res,rej)=>{
+  if(!('speechSynthesis' in window))return rej(new Error('this phone gives the page no built-in voices'));
+  const u=new SpeechSynthesisUtterance(line),v=g&&deviceVoice(g);
+  if(v){u.voice=v;u.lang=v.lang}else u.lang='en-GB';
+  if(g){const vs=v?voiceSex(v):'';u.pitch=vs&&vs!==g.sex?(g.sex==='f'?1.5:.5):(g.sex==='f'?1.1:.9)}u.rate=.95;
+  let started=false;
+  const dog=setTimeout(()=>{if(!started){speechSynthesis.cancel();rej(new Error('the phone voices did not start'))}},3000);
+  u.onstart=()=>{started=true};
+  u.onend=()=>{clearTimeout(dog);started?res():rej(new Error('the phone voices did not start'))};
+  u.onerror=e=>{clearTimeout(dog);(e.error==='interrupted'||e.error==='canceled')?res():rej(new Error('phone voice error: '+e.error))};
+  speechSynthesis.speak(u);
+ });
+}
+let ttsAsked=null;
+function getTts(){
+ if(tts||!(window.claude&&claude.use))return Promise.resolve(tts);
+ ttsAsked=ttsAsked||claude.use('tts').then(t=>{tts=t;return t});
+ return Promise.race([ttsAsked,wait(8000).then(()=>null)]);
+}
+async function claudeSay(line,i){
+ await getTts();
+ if(!tts)throw new Error('Claude voices are not available here');
+ const g=guests[i],same=guests.filter((x,k)=>k<i&&x.sex===g.sex).length;
+ return tts.speak(line,{voice:CVOICES[g.sex==='f'?'f':'m'][same%2],language:'en'}).catch(e=>{
+  if(e&&e.code==='stopped')return;
+  if(e&&e.code==='not_granted'){const x=new Error('reading aloud is turned off for this page');x.final=true;throw x}
+  throw new Error('Claude voice: '+((e&&(e.code||e.message))||e))});
+}
+function order(eng){
+ const all={claude:'claude',device:'device',gemini:'gemini'};
+ const o=[eng,'device','claude'].filter((x,k,a)=>all[x]&&a.indexOf(x)===k);
+ return eng==='none'?[]:o;
+}
+async function sayWith(how,line,g,i,t){
+ if(how==='gemini'){if(!t||!t.audio)throw new Error('Gemini voices need a key and only work outside the Claude app');return playUrl(await t.audio)}
+ if(how==='claude')return claudeSay(line,i);
+ return deviceSay(line,g,i);
+}
+async function speak(t){
+ const g=guests[t.i],eng=$('#engine').value;
+ const errs=[];
+ for(const how of order(eng)){
+  try{await sayWith(how,t.line,g,t.i,t);if(how!==eng&&!warned)warn(`Your chosen voices didn't work (${errs.join('; ')}), so I switched to ${how==='claude'?'Claude voices':'phone voices'}.`);if(how!==eng)$('#engine').value=how;return}
+  catch(e){errs.push(e.message||String(e));if(e.final)break}
+ }
+ if(eng!=='none')warn('No voice could play: '+errs.join('; ')+'. On an iPhone, check the silent switch and the volume.');
+ await wait(Math.min(9000,1200+t.line.length*55));
+}
+async function next(){
+ const t=await think();
+ if($('#engine').value==='gemini'&&!sample){t.audio=geminiAudio(guests[t.i],t.line,t.mood);t.audio.catch(()=>{})}
+ return t;
+}
+
+/* ---------- the table loop ---------- */
+async function loop(){
+ if(st.running)return;st.running=true;
+ try{
+  while(st.turn<MAXTURNS&&!st.paused){
+   status('Someone is about to speak…');
+   let t=st.prefetch?await st.prefetch.catch(()=>null):null;st.prefetch=null;
+   if(!t||st.heard.length){st.heard=[];t=await next()}
+   if(st.paused)break;
+   st.turn++;
+   addLine(guests[t.i].name,t.line);drawTable(t.i);status(guests[t.i].name+' is speaking');
+   let cutTimer=null,done=false;const lineEl=$('#log').lastElementChild;
+   if(st.turn<MAXTURNS){
+    st.prefetch=next();st.prefetch.catch(()=>{});
+    const cutAt=Date.now()+Math.max(1800,t.line.length*62*(.45+Math.random()*.25));
+    st.prefetch.then(n=>{if(done||!n||!n.interrupts||n.i===t.i||st.heard.length)return;
+     cutTimer=setTimeout(()=>{if(done)return;cutting=true;stopVoices();if(lineEl)lineEl.append('—');},Math.max(0,cutAt-Date.now()))}).catch(()=>{});
+   }
+   await speak(t);done=true;clearTimeout(cutTimer);cutting=false;
+   drawTable(null);
+  }
+  if(st.turn>=MAXTURNS){addLine('','The main course is cleared. Tap Keep talking for more, or set a new table.','sys');status('')}
+  else status('Paused');
+ }catch(e){status('');addLine('','Something went wrong: '+(e.message||e.code||e),'sys')}
+ st.running=false;
+}
+
+function youSay(text){
+ text=text.trim();if(!text)return;
+ addLine('You',text,'you');st.heard.push(text);
+ drawTable('you');setTimeout(()=>drawTable(null),900);
+ stopVoices();
+ if(st.turn>=MAXTURNS)st.turn=MAXTURNS-4;
+ st.paused=false;$('#pause').textContent='Pause';
+ if(!st.running)loop();
+}
+
+$('#go').onclick=()=>{
+ if(!sample&&$('#engine').value!=='none'&&!$('#key').value.trim()){$('#gem').open=true;$('#brainNote').textContent='Outside Claude, the guests need a free Gemini key to think. Add one above.';return}
+ if($('#engine').value==='gemini'&&sample){$('#brainNote').textContent='Gemini voices only work outside the Claude app, so phone voices with accents are used here.';$('#engine').value='device'}
+ unlock();warned=false;
+ st={log:[],turn:0,running:false,paused:false,pending:null,heard:[],prefetch:null};
+ $('#log').innerHTML='';$('#setup').classList.add('hide');$('#table').classList.remove('hide');$('#bar').classList.remove('hide');
+ drawTable(null);addLine('',`The main course is served. Tonight: ${$('#topic').value}`,'sys');loop();
+};
+function unlock(){
+ try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}
+ try{const a=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');a.play().catch(()=>{})}catch(e){}
+}
+$('#test').onclick=async()=>{
+ unlock();const g=guests[0],eng=$('#engine').value;
+ $('#testNote').textContent='Listen for '+g.name+'…';
+ const errs=[];
+ for(const how of order(eng)){
+  try{await sayWith(how,'Good evening. I do hope the wine is better than the company.',g,0,null);
+   $('#testNote').textContent=how===eng?'That was '+(how==='claude'?'a Claude voice':'a phone voice')+'. Heard nothing? Check your volume and the silent switch.':'Your choice did not work here ('+errs.join('; ')+'). That was '+(how==='claude'?'a Claude voice':'a phone voice')+' instead.';
+   if(how!==eng)$('#engine').value=how;return}
+  catch(e){errs.push(e.message||String(e))}
+ }
+ $('#testNote').textContent='No voice could play: '+(errs.join('; ')||'text only is chosen')+'.';
+};
+$('#pause').onclick=()=>{st.paused=!st.paused;$('#pause').textContent=st.paused?'Resume':'Pause';
+ if(st.paused){stopVoices()}else loop()};
+$('#more').onclick=()=>{st.turn=Math.min(st.turn,MAXTURNS-6);st.paused=false;$('#pause').textContent='Pause';loop()};
+$('#reset').onclick=()=>{st.paused=true;stopVoices();
+ $('#table').classList.add('hide');$('#bar').classList.add('hide');$('#setup').classList.remove('hide');drawSeats()};
+$('#send').onclick=()=>{youSay($('#say').value);$('#say').value=''};
+$('#say').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#send').click()}};
+
+/* mic: Claude dictation, else the browser's own speech recognition */
+let rec=null,listening=false;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function showMic(){$('#mic').classList.remove('hide')}
+if(SR&&!window.claude)showMic();
+$('#mic').onclick=()=>{
+ if(dict){
+  if(listening){dict.stop().catch(()=>{});return}
+  dict.start().catch(e=>{if(e&&e.code==='not_granted')$('#mic').classList.add('hide')});return;
+ }
+ if(!SR)return;
+ if(listening){rec&&rec.stop();return}
+ rec=new SR();rec.lang='en-GB';rec.interimResults=true;
+ rec.onresult=e=>{const r=e.results[e.results.length-1];$('#say').value=r[0].transcript;if(r.isFinal)$('#send').click()};
+ rec.onstart=()=>{listening=true;$('#mic').classList.add('main')};
+ rec.onend=()=>{listening=false;$('#mic').classList.remove('main')};
+ try{rec.start()}catch(e){}
+};
+
+drawTable(null);
+if(window.claude&&claude.use){
+ $('#brainNote').textContent='Connecting to Claude…';
+ claude.use('sample').then(s=>{sample=s;$('#brainNote').textContent=s?'The guests will think with Claude.':'Claude is not available here: add a free Gemini key.'});
+ getTts().then(t=>{if(!t&&$('#engine').value==='claude')$('#engine').value='device'});
+ claude.use('dictation').then(d=>{if(!d){if(SR)showMic();return}dict=d;showMic();
+  d.onFinal(({text})=>{$('#say').value=($('#say').value+' '+text).trim()});
+  d.onPartial(({text})=>status('Hearing: '+text));
+  d.onState(({state})=>{listening=state==='listening';$('#mic').classList.toggle('main',listening);if(state==='idle'){status('');if($('#say').value.trim())$('#send').click()}})});
+}else{$('#engine').value=savedEngine&&savedEngine!=='claude'?savedEngine:'gemini';$('#gem').open=true;$('#brainNote').textContent='Outside Claude: add a free Gemini key so the guests can think.'}
+}
+</script>
+</body>
+</html>
