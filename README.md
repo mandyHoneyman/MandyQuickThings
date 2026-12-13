@@ -14,4 +14,4 @@ Here are some ideas to get you started:
 - 😄 Pronouns: ...
 
 -->
-- ⚡ Fun fact: ... This was one of my first websites
+- ⚡ Fun fact: ... This was one of my first game collusions with Claude ai
