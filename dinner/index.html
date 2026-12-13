@@ -262,7 +262,9 @@ function prompt(){
  const lastIsYou=st.log.length&&st.log[st.log.length-1].who==='You';
  const left=MAXTURNS-st.turn;
  return `You are directing an improvised dinner party between famous people from history, all speaking English at one table. The human host ("You") can interrupt at any time.
-Guests: ${guests.map(g=>`${g.name} (${g.accent} accent)`).join('; ')}.
+Guests: ${guests.map(g=>`${g.name} (${g.accent} accent)`).join('; ')}.${st.cards?`
+Character notes (follow these closely):
+${st.cards}`:''}
 Course: main course. Topic for the table: "${$('#topic').value}".
 Conversation so far:
 ${recent}
@@ -272,6 +274,7 @@ Rules:
 - This is a real, messy dinner table, not a panel with turns. Do NOT go round the table in order.${lastIsYou?'\n- The host just spoke: the guest the host addressed (or the one with the strongest reaction) answers the host directly.':`
 - ${lastName?lastName+' must not speak this time. ':''}Suggested next speaker: ${guests[pl.next].name}, unless someone else was just asked a question directly or has far more reason to jump in.`}${pl.interrupt&&!lastIsYou?`
 - This line is an INTERRUPTION: the speaker cuts ${lastName||'the last speaker'} off mid-thought, so start abruptly (e.g. "Oh, nonsense", "Forgive me, but", "Wait, wait"), and react to what they were saying.`:''}${pl.short&&!lastIsYou?'\n- Make this a very short reaction: a quip, a scoff or a one-line jab of under 12 words.':''}
+- STAY IN CHARACTER. Nobody may say anything noticeably out of character for what is known about them: no opinions they did not hold or would have rejected, no modern slang or modern attitudes they did not share, and no knowledge of events after their own death unless someone at this table has just told them (then they react as they would to the news). Ground what they say in their documented views, writings and manner. When the record is unclear, keep it general rather than invent a firm opinion.
 - Stay true to each person's era, personality, known views and way of speaking. Guests may address each other by name, disagree, tease, interrupt and react to what was just said. Avoid speeches.
 - 1 to 3 sentences, under 60 words, spoken words only: no stage directions, no quotation marks, no name prefix.
 - Guests can be blunt and of their time, but never hateful or slur-filled.
@@ -286,15 +289,23 @@ function parse(t){
  if(i<0)i=st.turn%guests.length;
  return {i,line:String(o.line||'').replace(/^["“]|["”]$/g,'').trim(),mood:String(o.mood||''),interrupts:!!o.interrupts||!!(st.plan&&st.plan.interrupt)};
 }
-async function think(){
- const p=prompt();
- if(sample){const r=await sample(p,{cache:false});return parse(r.text)}
+async function think(){return parse(await ask(prompt()))}
+async function ask(p,temp){
+ if(sample){const r=await sample(p,{cache:false});return r.text}
  const key=$('#key').value.trim();
  if(!key)throw new Error('Add a Gemini key in Gemini settings, or open this page in Claude.');
  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('#tmodel').value.trim())}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-  body:JSON.stringify({contents:[{role:'user',parts:[{text:p}]}],generationConfig:{temperature:1,responseMimeType:'application/json'}})});
+  body:JSON.stringify({contents:[{role:'user',parts:[{text:p}]}],generationConfig:{temperature:temp??1,responseMimeType:'application/json'}})});
  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||('Gemini error '+r.status));
- return parse(j.candidates?.[0]?.content?.parts?.map(x=>x.text).join('')||'');
+ return j.candidates?.[0]?.content?.parts?.map(x=>x.text).join('')||'';
+}
+async function buildCards(){
+ const p=`For each person below, write a short, historically careful character note for an actor playing them at an imagined dinner party. Use only what is well documented: their own writings, speeches, letters and reliable biographies. Where something is not known, leave it out rather than guess.
+People: ${guests.map(g=>g.name).join('; ')}.
+For each give: when they died; how they speak (vocabulary, manners, humour, formality); views they held strongly; views they rejected or things they would never say; what they could not know about (anything after their death).
+Answer with JSON only: {"cards":[{"name":"","died":"","speech":"","believed":"","never":""}]}`;
+ try{const o=JSON.parse(String(await ask(p,.3)).match(/\{[\s\S]*\}/)[0]);return (o.cards||[]).map(c=>`${c.name} (died ${c.died}). Speaks: ${c.speech} Believed: ${c.believed} Would never: ${c.never}`).join('\n')}
+ catch(e){return ''}
 }
 
 /* ---------- voices ---------- */
@@ -488,7 +499,9 @@ $('#go').onclick=()=>{
  unlock();warned=false;
  st={log:[],turn:0,running:false,paused:false,pending:null,heard:[],prefetch:null};
  $('#log').innerHTML='';$('#setup').classList.add('hide');$('#table').classList.remove('hide');$('#bar').classList.remove('hide');
- drawTable(null);addLine('',`The main course is served. Tonight: ${$('#topic').value}`,'sys');loop();
+ drawTable(null);addLine('',`The main course is served. Tonight: ${$('#topic').value}`,'sys');
+ status('The guests are getting into character…');
+ buildCards().then(c=>{st.cards=c;loop()});
 };
 function unlock(){
  try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}
